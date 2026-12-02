@@ -1,13 +1,25 @@
 {
   "name": "clguard",
-  "version": "2.0.0",
-  "description": "Claude Code extension that blocks or asks before risky agent actions, with /guard commands, a status line and a side panel.",
+  "version": "3.0.0",
+  "description": "Blocks or asks before risky coding-agent actions (mass deletes, force-push to main, reading secrets, curl | sh, destructive SQL). One rules engine, adapters for Claude Code and Pi, and a CLI.",
   "private": true,
   "license": "MIT",
   "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/yberbec/clguard.git" },
+  "homepage": "https://github.com/yberbec/clguard",
+  "keywords": ["pi-package", "claude-code", "coding-agent", "safety", "guardrails", "hooks"],
+  "bin": { "clguard": "bin/clguard.mjs" },
+  "exports": {
+    ".": "./src/check.mjs",
+    "./rules": "./src/rules.mjs",
+    "./commands": "./src/commands.mjs"
+  },
+  "files": ["src", "bin", "adapters", "hooks", "skills", ".claude-plugin", "examples"],
+  "pi": {
+    "extensions": ["./adapters/pi/index.ts"]
+  },
   "scripts": {
-    "test": "node test/rules.test.mjs",
-    "test:plugin": "claude plugin test .",
+    "test": "node --test",
     "validate": "claude plugin validate ."
   },
   "engines": {

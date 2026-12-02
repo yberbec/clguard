@@ -1,9 +1,10 @@
 {
-  "name": "safety-guard",
-  "version": "2.0.0",
-  "description": "Blocks or asks before risky agent actions (mass deletes, force-push to main, reading .env and keys, curl | sh, destructive SQL), with /guard commands, a status line and a side panel.",
+  "name": "clguard",
+  "version": "3.0.0",
+  "description": "Blocks or asks before risky agent actions (mass deletes, force-push to main, reading .env and keys, curl | sh, destructive SQL). Claude Code adapter for the clguard engine.",
   "author": { "name": "Yahya Berbeche" },
+  "homepage": "https://github.com/yberbec/clguard",
+  "repository": "https://github.com/yberbec/clguard",
   "license": "MIT",
-  "keywords": ["safety", "hooks", "secrets", "git", "guardrails"],
-  "types": "./types/index.d.ts"
+  "keywords": ["safety", "hooks", "secrets", "git", "guardrails"]
 }

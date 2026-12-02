@@ -1,5 +1,5 @@
 {
-  "_help": "Copy to <project>/.claude/safety-guard.json (one project) or ~/.claude/safety-guard.json (all projects). 'deny' blocks, 'ask' makes you confirm, 'allow' skips all checks for matching commands, 'disable' turns off built-in rules by id. Patterns are JavaScript regexes, case-insensitive.",
+  "_help": "Copy to <project>/.clguard.json (one project) or ~/.config/clguard/rules.json (all projects). 'deny' blocks, 'ask' makes you confirm, 'allow' skips all checks for matching commands, 'disable' turns off built-in rules by id. Patterns are JavaScript regexes, case-insensitive.",
   "deny": [
     { "pattern": "render\\s+services?\\s+delete", "reason": "Deleting the Render service takes the app offline." }
   ],

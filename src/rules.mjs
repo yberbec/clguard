@@ -1,5 +1,5 @@
-// The guard's rules engine: plain JavaScript, no Node or engine APIs, so the
-// extension (register.tsx) and the Node tests (test/rules.test.mjs) share it.
+// clguard's rules engine. Pure JavaScript: no Node APIs and no knowledge of any
+// agent. Adapters turn a host's tool call into a neutral Call and ask decide().
 
 /** @typedef {'deny' | 'ask'} Decision */
 /** @typedef {{ id: string, decision: Decision, test: RegExp, reason: string }} Rule */
@@ -48,7 +48,7 @@ export const BUILTIN_RULES = [
 
   // Secrets
   { id: "print-env-file", decision: "deny",
-    test: /\b(cat|type|more|less|head|tail|bat|gc|Get-Content|Select-String|grep|rg|awk|sed|strings|xxd|od|cp|Copy-Item|scp|curl)\b[^;&|]*(^|[\s'"\/\\])\.env(\.(?!example\b|sample\b|template\b)[\w.-]+)?(['"]|\s|$)/i,
+    test: /\b(cat|type|more|less|head|tail|bat|gc|Get-Content|Select-String|grep|rg|awk|sed|strings|xxd|od|cp|Copy-Item|scp|curl)\b[^;&|\n]*(^|[\s'"\/\\])\.env(\.(?!example\b|sample\b|template\b)[\w.-]+)?(['"]|\s|$)/i,
     reason: "This would print or copy a .env file, which holds secrets (database URL, API keys)." },
   { id: "dump-environment", decision: "ask",
     test: /(^|[;&|]\s*)(printenv|env|set|Get-ChildItem\s+env:|gci\s+env:|ls\s+env:|dir\s+env:)\s*($|[;&|])/i,
@@ -72,24 +72,29 @@ export const BUILTIN_RULES = [
     test: /\bchmod\b[^;&|]*\b777\b/,
     reason: "chmod 777 makes files writable by everyone." },
 
-  // The guard's own rules: Claude may not quietly loosen them from a shell
+  // clguard's own rules: the agent may not quietly loosen them from a shell
   { id: "guard-rules-shell", decision: "ask",
-    test: /(>>?|\btee\b|\bsed\s+-i|Set-Content|Add-Content|Out-File|\bmv\b|\bcp\b|\brm\b|Remove-Item|Move-Item|Copy-Item|Rename-Item)[^;&|]*safety-guard\.json/i,
-    reason: "This command touches the safety guard's own rules file." },
+    test: /(>>?|\btee\b|\bsed\s+-i|Set-Content|Add-Content|Out-File|\bmv\b|\bcp\b|\brm\b|Remove-Item|Move-Item|Copy-Item|Rename-Item)[^;&|]*(safety-guard|\.clguard|clguard[\\/]rules)\.json/i,
+    reason: "This command touches clguard's own rules file." },
+  { id: "guard-cli-edit", decision: "ask",
+    test: /\bclguard(\.mjs)?\b[^;&|]*\s(deny|ask|allow|disable|enable|clear-log)\b/i,
+    reason: "This command changes clguard's rules or log." },
 ];
 
 export const SECRET_FILE = /(^|[\\/])\.env(\.(?!example$|sample$|template$)[\w.-]+)?$|(^|[\\/])(id_rsa|id_ed25519|id_ecdsa)$|\.(pem|key|p12|pfx)$|(^|[\\/])credentials(\.json)?$/i;
-const RULES_FILE = /(^|[\\/])safety-guard\.json$/i;
+const RULES_FILE = /(^|[\\/])(safety-guard\.json|\.clguard\.json|clguard[\\/]rules\.json)$/i;
 
-const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
-const READ_TOOLS = new Set(["Read", "NotebookRead"]);
-const WRITE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+/**
+ * A tool call in host-neutral form. Each adapter maps its host's tools to this.
+ * @typedef {{ kind: 'shell', command: string } | { kind: 'read' | 'write', path: string } | { kind: 'other' }} Call
+ */
 
 /** Every built-in rule id, for `disable`. */
 export const BUILTIN_IDS = new Set([
   ...BUILTIN_RULES.map((r) => r.id),
   "read-secret-file", "write-secret-file", "guard-rules-file",
 ]);
+
 
 /**
  * Turns the JSON of one rules file into compiled rules.
@@ -132,40 +137,40 @@ export function mergeConfigs(user, project) {
 
 export const EMPTY = mergeConfigs(compileConfig(undefined, "user"), compileConfig(undefined, "project"));
 
-/** The text a tool call is judged on: its command, or its file path. */
-export function targetOf(tool, input) {
-  const i = input && typeof input === "object" ? input : {};
-  if (SHELL_TOOLS.has(tool)) return String(i.command ?? "");
-  return String(i.file_path ?? i.notebook_path ?? "");
+/** The text a call is judged on: its command, or its file path. */
+export function targetOf(call) {
+  if (!call || typeof call !== "object") return "";
+  if (call.kind === "shell") return String(call.command ?? "");
+  if (call.kind === "read" || call.kind === "write") return String(call.path ?? "");
+  return "";
 }
 
 /**
- * Judges one tool call.
- * @param {string} tool the tool name (Bash, PowerShell, Read, Edit, ...)
- * @param {unknown} input the tool's arguments
+ * Judges one call.
+ * @param {Call} call
  * @param {ReturnType<typeof mergeConfigs>} config
  * @returns {{ id: string, decision: Decision, reason: string } | null} null = allowed
  */
-export function decide(tool, input, config = EMPTY) {
-  const target = targetOf(tool, input);
+export function decide(call, config = EMPTY) {
+  const target = targetOf(call);
+  if (!target) return null;
   const off = config.disabled;
 
-  if (SHELL_TOOLS.has(tool)) {
-    if (!target || config.allow.some((re) => re.test(target))) return null;
+  if (call.kind === "shell") {
+    if (config.allow.some((re) => re.test(target))) return null;
     const rules = [...config.rules, ...BUILTIN_RULES.filter((r) => !off.has(r.id))];
     const hits = rules.filter((r) => r.test.test(target));
     const hit = hits.find((r) => r.decision === "deny") || hits[0];
     return hit ? { id: hit.id, decision: hit.decision, reason: hit.reason } : null;
   }
 
-  if (!target) return null;
   const name = target.split(/[\\/]/).pop();
-  if (READ_TOOLS.has(tool) && SECRET_FILE.test(target) && !off.has("read-secret-file")) {
+  if (call.kind === "read" && SECRET_FILE.test(target) && !off.has("read-secret-file")) {
     return { id: "read-secret-file", decision: "deny", reason: `${name} holds secrets; reading it would put them in the conversation.` };
   }
-  if (WRITE_TOOLS.has(tool)) {
+  if (call.kind === "write") {
     if (RULES_FILE.test(target) && !off.has("guard-rules-file")) {
-      return { id: "guard-rules-file", decision: "ask", reason: `Changing the safety guard's own rules (${name}).` };
+      return { id: "guard-rules-file", decision: "ask", reason: `Changing clguard's own rules (${name}).` };
     }
     if (SECRET_FILE.test(target) && !off.has("write-secret-file")) {
       return { id: "write-secret-file", decision: "ask", reason: `Changing ${name}, which holds secrets.` };
@@ -173,3 +178,10 @@ export function decide(tool, input, config = EMPTY) {
   }
   return null;
 }
+
+/** The file rules, described for `clguard rules`. */
+export const FILE_RULES = [
+  { id: "read-secret-file", decision: "deny", reason: "Reading .env, SSH keys, .pem/.key, credentials files." },
+  { id: "write-secret-file", decision: "ask", reason: "Editing one of those secret files." },
+  { id: "guard-rules-file", decision: "ask", reason: "Editing clguard's own rules file." },
+];

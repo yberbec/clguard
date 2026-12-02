@@ -1,0 +1,12 @@
+{
+  "name": "safety-guard",
+  "owner": { "name": "Yahya Berbeche" },
+  "plugins": [
+    {
+      "name": "safety-guard",
+      "source": "./",
+      "description": "Blocks or asks before risky agent actions: mass deletes, force-push to main, reading .env and keys, curl | sh, destructive SQL.",
+      "version": "2.0.0"
+    }
+  ]
+}

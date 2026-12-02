@@ -1,0 +1,16 @@
+{
+  "name": "clguard",
+  "version": "2.0.0",
+  "description": "Claude Code extension that blocks or asks before risky agent actions, with /guard commands, a status line and a side panel.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node test/rules.test.mjs",
+    "test:plugin": "claude plugin test .",
+    "validate": "claude plugin validate ."
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

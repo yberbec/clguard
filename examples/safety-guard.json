@@ -1,0 +1,12 @@
+{
+  "_help": "Copy to <project>/.claude/safety-guard.json (one project) or ~/.claude/safety-guard.json (all projects). 'deny' blocks, 'ask' makes you confirm, 'allow' skips all checks for matching commands, 'disable' turns off built-in rules by id. Patterns are JavaScript regexes, case-insensitive.",
+  "deny": [
+    { "pattern": "render\\s+services?\\s+delete", "reason": "Deleting the Render service takes the app offline." }
+  ],
+  "ask": [
+    { "pattern": "alembic\\s+downgrade", "reason": "Rolls back database migrations." },
+    { "pattern": "npm\\s+publish", "reason": "Publishes a package publicly." }
+  ],
+  "allow": [],
+  "disable": []
+}
